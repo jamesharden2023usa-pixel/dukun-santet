@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data Merger</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#0b0f1a;
+  --surface:#111827;
+  --surface2:#1a2235;
+  --border:rgba(99,179,237,0.15);
+  --accent:#63b3ed;
+  --accent2:#9f7aea;
+  --green:#48bb78;
+  --text:#e2e8f0;
+  --muted:#718096;
+  --mono:'Courier New',monospace;
+}
+body{background:var(--bg);min-height:100vh;font-family:'Segoe UI',system-ui,sans-serif;color:var(--text);padding:24px 16px;}
+
+h1{font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.3px;}
+.subtitle{font-size:12px;color:var(--muted);margin-top:4px;letter-spacing:0.3px;}
+
+.layout{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:20px;}
+
+/* Header */
+.top-bar{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid var(--border);}
+.logo{width:44px;height:44px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;}
+
+/* Drop zone */
+.dropzone{border:2px dashed var(--border);border-radius:14px;padding:36px 24px;text-align:center;cursor:pointer;transition:all 0.2s;position:relative;background:var(--surface);}
+.dropzone:hover,.dropzone.drag{border-color:var(--accent);background:rgba(99,179,237,0.05);}
+.dropzone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.dz-icon{font-size:40px;margin-bottom:12px;display:block;}
+.dz-title{font-size:15px;font-weight:700;color:#fff;margin-bottom:5px;}
+.dz-sub{font-size:12px;color:var(--muted);line-height:1.6;}
+
+/* File types legend */
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;}
+.legend-item{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;}
+.legend-name{font-size:11px;font-weight:700;color:var(--accent);font-family:var(--mono);margin-bottom:4px;}
+.legend-rule{font-size:10px;color:var(--muted);line-height:1.5;}
+
+/* File list */
+.file-list{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto;}
+.file-item{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:12px;}
+.file-type{font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;flex-shrink:0;}
+.type-wl{background:rgba(99,179,237,0.15);color:var(--accent);}
+.type-tx{background:rgba(159,122,234,0.15);color:var(--accent2);}
+.type-ur{background:rgba(72,187,120,0.15);color:var(--green);}
+.type-ua{background:rgba(246,173,85,0.15);color:#f6ad55;}
+.type-xl{background:rgba(252,129,74,0.15);color:#fc814a;}
+.type-uk{background:rgba(160,160,160,0.15);color:#a0a0a0;}
+.file-name{flex:1;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.file-status{font-size:10px;color:var(--muted);flex-shrink:0;}
+.file-remove{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0 2px;flex-shrink:0;}
+.file-remove:hover{color:#fc8181;}
+
+/* Stats bar */
+.stats-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;text-align:center;}
+.stat-val{font-size:22px;font-weight:800;color:#fff;}
+.stat-label{font-size:10px;color:var(--muted);margin-top:2px;text-transform:uppercase;letter-spacing:0.8px;}
+
+/* Buttons */
+.btn-row{display:flex;gap:10px;}
+.btn{flex:1;padding:13px;border:none;border-radius:11px;font-size:13px;cursor:pointer;font-weight:700;color:#fff;transition:opacity 0.15s;}
+.btn:disabled{opacity:0.35;cursor:not-allowed;}
+.btn-process{background:linear-gradient(90deg,var(--accent),var(--accent2));}
+.btn-copy{background:linear-gradient(90deg,#38a169,var(--green));display:none;}
+.btn-clear{background:var(--surface2);color:var(--muted);border:1px solid var(--border);flex:0 0 auto;padding:13px 18px;}
+
+/* Result table */
+.result-wrap{display:none;flex-direction:column;gap:12px;}
+.section-label{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;}
+.search-box{width:100%;padding:9px 14px;background:var(--surface);border:1px solid var(--border);border-radius:9px;color:var(--text);font-size:13px;outline:none;}
+.search-box:focus{border-color:var(--accent);}
+.table-wrap{border:1px solid var(--border);border-radius:12px;overflow:hidden;overflow-x:auto;max-height:420px;overflow-y:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+thead{position:sticky;top:0;z-index:1;}
+thead tr{background:#1e2d40;}
+th{padding:10px 14px;text-align:left;color:var(--accent);font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:0.8px;white-space:nowrap;}
+th:last-child{text-align:right;}
+tbody tr:hover{background:rgba(99,179,237,0.04);}
+tbody tr:nth-child(even){background:rgba(255,255,255,0.015);}
+td{padding:8px 14px;color:var(--text);border-bottom:1px solid rgba(255,255,255,0.04);}
+td:last-child{text-align:right;font-family:var(--mono);color:var(--green);font-weight:600;}
+td:first-child{color:#fff;font-weight:600;}
+td.row-num{color:var(--muted);font-size:10px;width:36px;text-align:center;}
+
+/* Status */
+#status{font-size:12px;padding:10px 14px;border-radius:9px;display:none;line-height:1.6;}
+.status-ok{background:rgba(72,187,120,0.08);border:1px solid rgba(72,187,120,0.2);color:#9ae6b4;}
+.status-err{background:rgba(252,129,74,0.08);border:1px solid rgba(252,129,74,0.2);color:#fbd38d;}
+
+/* Toast */
+#toast{position:fixed;bottom:24px;right:24px;background:var(--green);color:#000;padding:10px 18px;border-radius:10px;font-weight:700;font-size:13px;display:none;z-index:999;box-shadow:0 4px 20px rgba(0,0,0,0.4);}
+
+@media(max-width:600px){.stats-bar{grid-template-columns:1fr 1fr;}.btn-row{flex-wrap:wrap;}}
+
+/* Input columns (Nama & Nominal) */
+.columns-wrap{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px;}
+.col-input{display:flex;flex-direction:column;gap:6px;}
+.col-label{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px;}
+.col-box{border:1px solid var(--border);border-radius:9px;background:var(--surface);overflow:hidden;display:flex;flex-direction:column;max-height:320px;}
+.col-header{background:#1e2d40;padding:8px 12px;font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:0.8px;border-bottom:1px solid var(--border);}
+.col-items{flex:1;overflow-y:auto;font-size:12px;}
+.col-item{padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.04);color:var(--text);cursor:pointer;transition:background 0.15s;}
+.col-item:hover{background:rgba(99,179,237,0.08);}
+.col-item.nominal{color:var(--green);font-weight:600;font-family:var(--mono);}
+.col-item.nominal:active{opacity:0.7;}
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- Header -->
+  <div class="top-bar">
+    <div class="logo">🗂</div>
+    <div>
+      <h1>Data Merger</h1>
+      <div class="subtitle">Gabung multi-file CSV &amp; XLSX · Deduplikasi otomatis · Urutkan A–Z</div>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-name">Win Lose (Account) *.csv</div>
+      <div class="legend-rule">Kolom B (hapus 3 char depan + *) sebagai nama · Kolom F × 1000 sebagai nominal</div>
+    </div>
+    <div class="legend-item">
+      <div class="legend-name">transaksi_lengkap*.csv</div>
+      <div class="legend-rule">Kolom A sebagai nama · Kolom B sebagai nominal · mulai baris 2</div>
+    </div>
+    <div class="legend-item">
+      <div class="legend-name">User-Report-*.csv</div>
+      <div class="legend-rule">Kolom C sebagai nama · Kolom E sebagai nominal · mulai baris 2</div>
+    </div>
+    <div class="legend-item">
+      <div class="legend-name">User-ReportArcade*.csv</div>
+      <div class="legend-rule">Kolom C sebagai nama · Kolom E sebagai nominal · mulai baris 2</div>
+    </div>
+    <div class="legend-item">
+      <div class="legend-name">Users Report*.xlsx</div>
+      <div class="legend-rule">Kolom A sebagai nama · Kolom B sebagai nominal · mulai baris 2</div>
+    </div>
+  </div>
+
+  <!-- Drop zone -->
+  <div class="dropzone" id="dropzone">
+    <input type="file" id="fileInput" multiple accept=".csv,.xlsx,.xls">
+    <span class="dz-icon">📂</span>
+    <div class="dz-title">Klik atau drag &amp; drop file di sini</div>
+    <div class="dz-sub">Bisa upload banyak file sekaligus · CSV &amp; XLSX didukung</div>
+  </div>
+
+  <!-- File list -->
+  <div id="file-list-wrap" style="display:none;">
+    <div class="section-label" style="margin-bottom:8px;">File yang dipilih</div>
+    <div class="file-list" id="file-list"></div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-bar">
+    <div class="stat"><div class="stat-val" id="s-files">0</div><div class="stat-label">File</div></div>
+    <div class="stat"><div class="stat-val" id="s-rows">0</div><div class="stat-label">Total Baris</div></div>
+    <div class="stat"><div class="stat-val" id="s-result">0</div><div class="stat-label">Hasil Unik</div></div>
+    <div class="stat"><div class="stat-val" id="s-total" style="font-size:14px;color:var(--green);">0</div><div class="stat-label">Total Nominal</div></div>
+  </div>
+
+  <!-- Status -->
+  <div id="status"></div>
+
+  <!-- Buttons -->
+  <div class="btn-row">
+    <button class="btn btn-clear" id="btnClear" onclick="clearAll()">🗑 Reset</button>
+    <button class="btn btn-process" id="btnProcess" disabled onclick="processAll()">⚙ Proses Semua File</button>
+    <button class="btn btn-copy" id="btnCopy" onclick="copyResult()">📋 Copy ke Excel</button>
+  </div>
+
+  <!-- Result -->
+  <div class="result-wrap" id="result-wrap">
+    <div class="section-label">Hasil Gabungan</div>
+    
+    <!-- Columns Nama & Nominal (di atas) -->
+    <div class="columns-wrap">
+      <div class="col-input">
+        <div class="col-label">📝 Nama</div>
+        <div class="col-box">
+          <div class="col-header">Nama</div>
+          <div class="col-items" id="col-nama"></div>
+        </div>
+      </div>
+      <div class="col-input">
+        <div class="col-label">💰 Nominal (Klik = Copy)</div>
+        <div class="col-box">
+          <div class="col-header">Nominal</div>
+          <div class="col-items" id="col-nominal"></div>
+        </div>
+      </div>
+    </div>
+    
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;">
+      <div class="section-label">Detail Tabel</div>
+      <input class="search-box" id="searchBox" placeholder="🔍 Cari nama..." oninput="filterTable()" style="max-width:220px;">
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:36px;">#</th><th>Nama</th><th>Nominal</th></tr></thead>
+        <tbody id="result-body"></tbody>
+      </table>
+    </div>
+    <div style="font-size:11px;color:var(--muted);" id="result-count"></div>
+  </div>
+
+</div>
+<div id="toast">✅ Tersalin! Paste ke Excel.</div>
+
+<script>
+var files = []; // {file, type, label}
+var resultData = []; // [{name, amount}]
+
+// ── DETECT FILE TYPE ──────────────────────────────────────────────────────────
+function detectType(name){
+  var n = name.toLowerCase();
+  var base = name; // original case for display
+  if(/^win lose \(account\)/i.test(name) || /^win_lose_\(account\)/i.test(name) || /^win lose \(account\)/i.test(name)) return 'WL';
+  if(/^win.lose.*account/i.test(name)) return 'WL';
+  if(/^transaksi_lengkap/i.test(name)) return 'TX';
+  if(/^user-reportarcade/i.test(name)) return 'UA';
+  if(/^user-report-/i.test(name)) return 'UR';
+  if(/^users report/i.test(name) || /^user report/i.test(name)) return 'XL';
+  return 'UNKNOWN';
+}
+
+var TYPE_LABELS = {WL:'Win/Lose',TX:'Transaksi',UR:'User-Report',UA:'UserArcade',XL:'XLSX',UNKNOWN:'?'};
+var TYPE_CSS = {WL:'type-wl',TX:'type-tx',UR:'type-ur',UA:'type-ua',XL:'type-xl',UNKNOWN:'type-uk'};
+
+// ── FILE INPUT ────────────────────────────────────────────────────────────────
+var dz = document.getElementById('dropzone');
+var fi = document.getElementById('fileInput');
+
+dz.addEventListener('dragover',function(e){e.preventDefault();dz.classList.add('drag');});
+dz.addEventListener('dragleave',function(){dz.classList.remove('drag');});
+dz.addEventListener('drop',function(e){
+  e.preventDefault();dz.classList.remove('drag');
+  addFiles(Array.from(e.dataTransfer.files));
+});
+fi.addEventListener('change',function(){
+  addFiles(Array.from(this.files));
+  this.value='';
+});
+
+function addFiles(newFiles){
+  newFiles.forEach(function(f){
+    // Avoid duplicate filename
+    var already = files.some(function(x){return x.file.name===f.name;});
+    if(already) return;
+    var type = detectType(f.name);
+    files.push({file:f, type:type});
+  });
+  renderFileList();
+  updateStats();
+}
+
+function renderFileList(){
+  var wrap = document.getElementById('file-list-wrap');
+  var list = document.getElementById('file-list');
+  if(files.length===0){wrap.style.display='none';return;}
+  wrap.style.display='block';
+  list.innerHTML='';
+  files.forEach(function(f,i){
+    var item=document.createElement('div');
+    item.className='file-item';
+    item.innerHTML=
+      '<span class="file-type '+TYPE_CSS[f.type]+'">'+TYPE_LABELS[f.type]+'</span>'+
+      '<span class="file-name">'+f.file.name+'</span>'+
+      '<span class="file-status">'+(f.file.size/1024).toFixed(0)+' KB</span>'+
+      '<button class="file-remove" onclick="removeFile('+i+')" title="Hapus">×</button>';
+    list.appendChild(item);
+  });
+  document.getElementById('btnProcess').disabled = files.length===0;
+}
+
+function removeFile(i){
+  files.splice(i,1);
+  renderFileList();
+  updateStats();
+}
+
+function clearAll(){
+  files=[];resultData=[];
+  renderFileList();
+  updateStats();
+  document.getElementById('result-wrap').style.display='none';
+  document.getElementById('btnCopy').style.display='none';
+  document.getElementById('result-body').innerHTML='';
+  document.getElementById('status').style.display='none';
+  document.getElementById('searchBox').value='';
+}
+
+function updateStats(){
+  document.getElementById('s-files').textContent=files.length;
+  document.getElementById('s-rows').textContent=0;
+  document.getElementById('s-result').textContent=0;
+  document.getElementById('s-total').textContent=0;
+}
+
+function showStatus(msg,isErr){
+  var el=document.getElementById('status');
+  el.style.display='block';
+  el.className=isErr?'status-err':'status-ok';
+  el.innerHTML=msg;
+}
+
+// ── PARSE CSV (handle quoted fields, CRLF) ────────────────────────────────────
+function parseCSV(text){
+  var lines=text.split(/\r?\n/);
+  return lines.map(function(line){
+    var result=[],cur='',inQ=false;
+    for(var i=0;i<line.length;i++){
+      var c=line[i];
+      if(c==='"'){
+        if(inQ&&line[i+1]==='"'){cur+='"';i++;}
+        else inQ=!inQ;
+      } else if(c===','&&!inQ){result.push(cur.trim());cur='';}
+      else cur+=c;
+    }
+    result.push(cur.trim());
+    return result;
+  });
+}
+
+function cleanNum(s){
+  if(!s) return 0;
+  var v=parseFloat(String(s).replace(/,/g,'').replace(/\s/g,''));
+  return isNaN(v)?0:v;
+}
+
+function cleanName(s){
+  return (s||'').trim().replace(/\s+/g,' ');
+}
+
+// ── PROCESS WIN LOSE (Account) CSV ───────────────────────────────────────────
+// B=idx1, F=idx5, data dari baris ke-3 (index 2)
+function processWL(text){
+  var rows=parseCSV(text);
+  var data=[];
+  for(var i=2;i<rows.length;i++){
+    var r=rows[i];
+    var rawName=(r[1]||'').trim();
+    if(!rawName) continue;
+    // Hapus 3 karakter paling depan
+    var name=rawName.slice(3);
+    // Hapus * di belakang
+    name=name.replace(/\*+$/,'').trim();
+    if(!name) continue;
+    var rawAmt=(r[5]||'').trim();
+    var amt=cleanNum(rawAmt)*1000;
+    data.push({name:cleanName(name),amount:amt});
+  }
+  return data;
+}
+
+// ── PROCESS transaksi_lengkap CSV ─────────────────────────────────────────────
+// A=idx0, B=idx1, dari baris ke-2 (index 1)
+function processTX(text){
+  var rows=parseCSV(text);
+  var data=[];
+  for(var i=1;i<rows.length;i++){
+    var r=rows[i];
+    var name=(r[0]||'').trim();
+    if(!name) continue;
+    var amt=cleanNum(r[1]);
+    data.push({name:cleanName(name),amount:amt});
+  }
+  return data;
+}
+
+// ── PROCESS User-Report- dan User-ReportArcade CSV ───────────────────────────
+// C=idx2, E=idx4, dari baris ke-2 (index 1)
+function processUR(text){
+  var rows=parseCSV(text);
+  var data=[];
+  for(var i=1;i<rows.length;i++){
+    var r=rows[i];
+    var name=(r[2]||'').trim();
+    if(!name) continue;
+    var amt=cleanNum(r[4]);
+    data.push({name:cleanName(name),amount:amt});
+  }
+  return data;
+}
+
+// ── PROCESS Users Report XLSX ─────────────────────────────────────────────────
+// A=col0, B=col1, dari baris ke-2 (index 1)
+function processXLSX(buffer){
+  var wb=XLSX.read(buffer,{type:'array'});
+  var ws=wb.Sheets[wb.SheetNames[0]];
+  var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+  var data=[];
+  for(var i=1;i<rows.length;i++){
+    var r=rows[i];
+    var name=String(r[0]||'').trim();
+    if(!name) continue;
+    var amt=cleanNum(r[1]);
+    data.push({name:cleanName(name),amount:amt});
+  }
+  return data;
+}
+
+// ── MAIN PROCESS ──────────────────────────────────────────────────────────────
+async function processAll(){
+  if(files.length===0) return;
+  var btn=document.getElementById('btnProcess');
+  btn.disabled=true; btn.textContent='⏳ Memproses...';
+
+  var merged={}; // name -> amount
+  var totalRows=0;
+  var errors=[];
+
+  for(var i=0;i<files.length;i++){
+    var f=files[i];
+    try{
+      var parsed=await readFileParsed(f);
+      parsed.forEach(function(d){
+        if(!d.name) return;
+        var key=d.name.toLowerCase();
+        if(!merged[key]) merged[key]={name:d.name,amount:0};
+        merged[key].amount+=d.amount;
+        totalRows++;
+      });
+    } catch(e){
+      errors.push(f.file.name+': '+e.message);
+    }
+  }
+
+  // Sort A-Z
+  resultData=Object.values(merged).sort(function(a,b){
+    return a.name.toLowerCase().localeCompare(b.name.toLowerCase(),'id');
+  });
+
+  var grandTotal=resultData.reduce(function(sum,d){return sum+(d.amount||0);},0);
+  document.getElementById('s-rows').textContent=totalRows;
+  document.getElementById('s-result').textContent=resultData.length;
+  document.getElementById('s-total').textContent=formatNum(grandTotal);
+
+  renderColumns(resultData);renderTable(resultData);
+
+  var msg='✅ Selesai · <b>'+totalRows+' baris</b> dari '+files.length+' file · <b>'+resultData.length+' nama unik</b>';
+  if(errors.length) msg+='<br>⚠ Error: '+errors.join('; ');
+  showStatus(msg,errors.length>0&&resultData.length===0);
+
+  btn.disabled=false; btn.textContent='⚙ Proses Semua File';
+  document.getElementById('btnCopy').style.display='block';
+  document.getElementById('result-wrap').style.display='flex';
+  document.getElementById('result-wrap').style.flexDirection='column';
+}
+
+function readFileParsed(f){
+  return new Promise(function(resolve,reject){
+    var reader=new FileReader();
+    var type=f.type;
+    var name=f.file.name;
+
+    if(name.toLowerCase().endsWith('.xlsx')||name.toLowerCase().endsWith('.xls')){
+      reader.onload=function(e){
+        try{ resolve(processXLSX(new Uint8Array(e.target.result))); }
+        catch(err){ reject(err); }
+      };
+      reader.onerror=function(){ reject(new Error('Gagal baca file')); };
+      reader.readAsArrayBuffer(f.file);
+    } else {
+      // CSV
+      reader.onload=function(e){
+        try{
+          var text=e.target.result;
+          var result;
+          if(type==='WL') result=processWL(text);
+          else if(type==='TX') result=processTX(text);
+          else if(type==='UR'||type==='UA') result=processUR(text);
+          else reject(new Error('Tipe file tidak dikenali: '+name));
+          if(result) resolve(result);
+        }catch(err){ reject(err); }
+      };
+      reader.onerror=function(){ reject(new Error('Gagal baca file')); };
+      reader.readAsText(f.file,'UTF-8');
+    }
+  });
+}
+
+// ── RENDER TABLE ──────────────────────────────────────────────────────────────
+function renderColumns(data){
+  var colNama=document.getElementById('col-nama');
+  var colNom=document.getElementById('col-nominal');
+  colNama.innerHTML='';
+  colNom.innerHTML='';
+  
+  var maxShow=10;
+  data.slice(0,maxShow).forEach(function(d,i){
+    var itemN=document.createElement('div');
+    itemN.className='col-item';
+    itemN.textContent=d.name;
+    colNama.appendChild(itemN);
+    
+    var itemA=document.createElement('div');
+    itemA.className='col-item nominal';
+    var rawVal=Math.round(d.amount);
+    itemA.textContent=formatNum(d.amount);
+    itemA.setAttribute('data-raw',rawVal);
+    itemA.onclick=function(){
+      navigator.clipboard.writeText(String(rawVal)).then(function(){
+        var orig=itemA.textContent;
+        itemA.textContent='✅ Copied!';
+        itemA.style.color='#48bb78';
+        setTimeout(function(){itemA.textContent=orig;itemA.style.color='var(--green)';},1200);
+      });
+    };
+    colNom.appendChild(itemA);
+  });
+  
+  if(data.length>maxShow){
+    var moreN=document.createElement('div');
+    moreN.className='col-item';
+    moreN.textContent='... +'++(data.length-maxShow)+' lainnya';
+    moreN.style.color='var(--muted)';
+    colNama.appendChild(moreN);
+    
+    var moreA=document.createElement('div');
+    moreA.className='col-item';
+    moreA.textContent='(lihat tabel)';
+    moreA.style.color='var(--muted)';
+    colNom.appendChild(moreA);
+  }
+}
+
+function renderTable(data){
+  var tbody=document.getElementById('result-body');
+  tbody.innerHTML='';
+  data.forEach(function(d,i){
+    var tr=document.createElement('tr');
+    tr.setAttribute('data-name',d.name.toLowerCase());
+    tr.innerHTML=
+      '<td class="row-num">'+(i+1)+'</td>'+
+      '<td>'+escHtml(d.name)+'</td>'+
+      '<td>'+formatNum(d.amount)+'</td>';
+    tbody.appendChild(tr);
+  });
+  document.getElementById('result-count').textContent=data.length+' entri';
+}
+
+function filterTable(){
+  var q=document.getElementById('searchBox').value.toLowerCase().trim();
+  var rows=document.getElementById('result-body').querySelectorAll('tr');
+  var visible=0;
+  rows.forEach(function(tr){
+    var name=tr.getAttribute('data-name')||'';
+    var show=!q||name.indexOf(q)>=0;
+    tr.style.display=show?'':'none';
+    if(show) visible++;
+  });
+  document.getElementById('result-count').textContent=visible+' entri'+(q?' (filter: "'+q+'")':`/${resultData.length} total`);
+}
+
+function formatNum(n){
+  if(n===0) return '0';
+  return Math.round(n).toLocaleString('id-ID');
+}
+
+function escHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── COPY ─────────────────────────────────────────────────────────────────────
+function copyResult(){
+  if(!resultData.length){ return; }
+  // Tab-separated: Nama (dengan apostrof agar Excel baca sebagai teks) \t Nominal
+  // Apostrof di depan nama memaksa Excel memperlakukan cell sebagai teks
+  var lines=resultData.map(function(d){
+    return "'"+d.name+'\t'+Math.round(d.amount);
+  });
+  var text=lines.join('\n');
+  navigator.clipboard.writeText(text).then(function(){
+    showToast();
+  }).catch(function(){
+    var ta=document.createElement('textarea');
+    ta.value=text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    showToast();
+  });
+}
+
+function showToast(){
+  var t=document.getElementById('toast');
+  t.style.display='block';
+  setTimeout(function(){t.style.display='none';},2500);
+}
+</script>
+</body>
+</html>
+ENDOFHTML
